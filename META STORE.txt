@@ -1,0 +1,60 @@
+GETTING LAB 13 ONTO THE META STORE
+==================================
+You need a computer, a Meta Quest and a Meta account.
+
+STEP 1  PUT THE GAME ONLINE
+Follow READ ME.txt first. The store app opens your website, so the website
+has to stay online. Pick the address you want to keep: changing it later
+means making the app again. For a real launch use a paid plan, so players
+don't wait for the game to wake up.
+Also add the setting CONTACT with an email address for players.
+Check that these open:   YOUR-LINK/manifest.webmanifest
+                         YOUR-LINK/privacy
+
+STEP 2  BECOME A META DEVELOPER
+Go to developers.meta.com, sign in and make an organisation.
+Do the ID check under Organisation verification.
+Make a new app for Meta Quest and give it a name.
+
+STEP 3  MAKE THE APP FILE  (on your computer)
+Install Node.js, then open a terminal and type these one at a time:
+
+   npm install --global @meta-quest/bubblewrap-cli
+   mkdir lab13app
+   cd lab13app
+   bubblewrap init --manifest=https://YOUR-LINK/manifest.webmanifest --metaquest
+
+When it asks questions:
+   App mode                immersive
+   Package identifier      something only you would use, like
+                           com.yourname.lab13   (you can't change it later)
+   Horizon Billing         no
+   Signing key             let it make one
+KEEP the key file and its passwords somewhere safe. Without them you can
+never update the app.
+
+STEP 4  PROVE THE WEBSITE IS YOURS
+   keytool -list -v -keystore android.keystore -alias android
+Copy the SHA256 line it shows, then:
+   bubblewrap fingerprint add PASTE-IT-HERE
+This makes a file called assetlinks.json. Upload it to GitHub next to
+server.js. Wait for Render to finish, then check that this opens:
+   YOUR-LINK/.well-known/assetlinks.json
+If it doesn't open, the app will NOT start in the headset.
+
+STEP 5  BUILD IT AND TRY IT
+In app/build.gradle set targetSdk to 34. Change jcenter() to
+mavenCentral() if you see it. Then:
+   bubblewrap build
+You get app-release-signed.apk. Turn on Developer Mode for your headset,
+plug it in and type:
+   adb install app-release-signed.apk
+Open it from Unknown Sources in the headset's app list.
+
+STEP 6  SEND IT TO META
+In the Meta developer dashboard: upload the apk, add the store pictures,
+description, age group and your privacy link (YOUR-LINK/privacy), then
+press Submit. Meta tests it and tells you if anything needs fixing.
+
+Meta's own guide:
+https://developers.meta.com/horizon/documentation/web/pwa-packaging/

@@ -1,0 +1,53 @@
+LAB 13: MONSTER BREAKOUT, THE GAME EVERYONE CAN JOIN
+====================================================
+
+One link. Works on phones, computers and VR headsets, all together.
+20 people in each lobby. A new lobby opens when one is full.
+
+
+PUT IT ONLINE FOR FREE (GitHub + Render)
+----------------------------------------
+1. Make an account at github.com. Press "New repository", give it a name
+   and create it.
+2. Press "uploading an existing file". Drop in server.js, index.html,
+   package.json, icon-192.png and icon-512.png from this folder. Press "Commit changes".
+3. Make an account at render.com and sign in with GitHub.
+4. Press New, then Web Service, and pick your repository.
+      Language:        Node
+      Build command:   npm install
+      Start command:   node server.js
+      Instance type:   Free
+5. Under Environment Variables add:
+      OWNER_KEY   a long secret only you know (20 letters or more)
+6. Press Deploy. When it's ready you get a link that ends in
+   onrender.com. That's your game.
+
+
+THE LINKS
+---------
+Everyone:  https://YOUR-LINK/
+You:       https://YOUR-LINK/?owner=OWNER_KEY
+Open your owner link once on each device you use. It gives you VIP, the
+staff room and every ability. Never share it.
+
+
+VR
+--
+Open the link in the headset's own Browser app and press the VR button.
+
+
+GOOD TO KNOW
+------------
+- On the free plan the game goes to sleep when nobody has played for 15
+  minutes. The next person waits about a minute while it wakes up.
+- When it sleeps or restarts, staff and VIP that you gave to other people
+  are lost. Each player's own progress stays on their own device.
+- Voice chat is OFF, because strangers can join. To turn it on, add the
+  setting VOICE with the value 1.
+- Rude names are changed to "Player". The list isn't perfect.
+- To make it private again, add PUBLIC with the value 0 and FRIENDS_KEY
+  with a secret word. Then only people with /?key=FRIENDS_KEY get in.
+- To update the game, upload the new index.html to GitHub. Render puts it
+  online by itself.
+
+Want it on the Meta store? See META STORE.txt.
