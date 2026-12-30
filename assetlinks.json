@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.dayt.lab13",
+      "sha256_cert_fingerprints": [
+        "88:D7:73:4D:EE:71:38:39:63:DC:CC:43:31:16:B3:49:00:7D:A3:B5:11:10:4A:2E:0A:FF:98:44:B9:47:91:51"
+      ]
+    }
+  }
+]
