@@ -33,7 +33,7 @@ const isOut = id => { const t = outs.get(id); if (!t) return 0; if (t < Date.now
 const seal = (id, t) => crypto.createHmac('sha256', PASS).update(id + '|' + t).digest('hex').slice(0, 32), noteFor = (id, t) => t + '.' + seal(id, t);
 const keepOuts = () => store('timeouts.json', Object.fromEntries(outs));
 const fresh = id => reports.filter(x => x.who === id && !x.used && Date.now() - Date.parse(x.at) < DAY);
-function timeOut(id, t) { outs.set(id, t); keepOuts(); for (const q of [...people]) if (q.id === id && !q.owner) { send(q, { t: 'out', until: t, note: noteFor(id, t) }); for (const n of [...q.rooms]) leave(q, n); } }
+function timeOut(id, t, why) { outs.set(id, t); keepOuts(); for (const q of [...people]) if (q.id === id && !q.owner) { send(q, { t: 'out', until: t, note: noteFor(id, t), why }); for (const n of [...q.rooms]) leave(q, n); } }
 // ───────── the Goldmaw: everybody's gold together, counted fresh each day ─────────
 // each device keeps a sealed note of the count, so it isn't lost when this server goes to sleep
 const today = () => new Date().toISOString().slice(0, 10), FULL = 100; let gold = load('gold.json', { day: '', n: 0 });
@@ -53,6 +53,21 @@ function report(c, m) {
   if (L.length >= NEED && !q.owner && !(roles[q.id] && roles[q.id].staff)) { L.forEach(x => x.used = 1); console.log('TIMEOUT for 2 days: ' + name + ' (' + q.id + ')'); timeOut(q.id, now + OUT); }
   store('reports.json', reports);
 }
+// ───────── what the hammers do. The server checks the hammer's owner every time, so nobody can fake one ─────────
+let seen = { day: '', ids: new Set() };
+const isStaff = c => c.owner || !!(roles[c.id] && roles[c.id].staff), clampV = v => Array.isArray(v) && v.length === 3 ? v.map(x => Math.max(-14, Math.min(14, +x || 0))) : null;
+function stats(to) { if (seen.day !== today()) { seen = { day: today(), ids: new Set() }; for (const q of people) if (q.id) seen.ids.add(q.id); } const m = { t: 'stats', n: new Set([...people].filter(q => q.id).map(q => q.id)).size, d: seen.ids.size }; for (const q of to ? [to] : people) if (q.owner && q.id) { const k = m.n + '/' + m.d; if (to || q.st !== k) { q.st = k; send(q, m); } } }
+setInterval(() => stats(), 4000).unref();
+function hammer(c, m) {
+  if (!c.owner || (c.ham = (c.ham || 0) + 1) > 24) return;
+  if (m.k === 'unban') { const id = c.lastBan; if (!id) return send(c, { t: 'said', m: 'You haven’t banned anyone to undo' }); c.lastBan = null; if (outs.delete(id)) { lifted.add(id); keepOuts(); for (const q of people) if (q.id === id) send(q, { t: 'back' }); } return send(c, { t: 'said', m: 'They can play online again' }); }
+  const q = [...people].find(q => q.peer === m.p); if (!q || q === c || !q.id || ![...c.rooms].some(n => q.rooms.has(n))) return;
+  if (q.owner) return send(c, { t: 'said', m: 'That’s the owner! Hammers don’t work on them' });
+  if (m.k === 'fling' || m.k === 'slam' && c.owner) { const v = clampV(m.v); if (v) send(q, { t: 'fling', v, o: m.k === 'slam' ? 1 : 0 }); return; }
+  if (!c.owner && isStaff(q)) return send(c, { t: 'said', m: 'You can’t do that to other staff' });
+  if (m.k === 'ban') { c.lastBan = q.id; lifted.delete(q.id); const t = Date.now() + (c.owner ? OUT : DAY); console.log('BAN by ' + (c.owner ? 'owner' : 'staff ' + c.id) + ': ' + q.id); timeOut(q.id, t, 'staff'); return send(c, { t: 'said', m: 'Banned for ' + (c.owner ? '2 days' : '1 day') + '. You can undo it in the mod menu' }); }
+  if (m.k === 'kick') { q.kicked = q.kicked || {}; for (const n of [...q.rooms]) if (c.rooms.has(n)) { q.kicked[n] = Date.now() + 3e5; leave(q, n); } send(q, { t: 'kick' }); return send(c, { t: 'said', m: 'Kicked out of this lobby' }); }
+}
 // rude names turn into "Player"
 const RUDE = /f+u+c+k|sh[i1]+t|c+u+n+t|n[i1]+gg|b[i1]+tch|wh[o0]re|sl[u]+t|p[o0]rn|r[a4]p[ei3]|h[i1]tler|n[a4]z[i1]|f[a4]gg|p[e3]n[i1]s|v[a4]g[i1]n|d[i1]ckh|ret[a4]rd/i;
 const tidy = d => { if (PUBLIC && typeof d.n === 'string' && RUDE.test(d.n.replace(/[^a-z0-9]/gi, ''))) d.n = 'Player'; return d; };
@@ -64,6 +79,7 @@ const extra = {
   '/manifest.webmanifest': () => ['application/manifest+json', JSON.stringify({ id: '/', name: NAME, short_name: 'Lab 13', description: 'Swing by your arms, dig ore, dodge monsters and play tennis with friends.', start_url: '/?vr=1', scope: '/', display: 'standalone', orientation: 'landscape', background_color: '#0b0a0d', theme_color: '#0b0a0d', icons: [192, 512].map(n => ({ src: '/icon-' + n + '.png', sizes: n + 'x' + n, type: 'image/png', purpose: 'any' })) })],
   '/icon-192.png': () => file('icon-192.png', 'image/png'), '/icon-512.png': () => file('icon-512.png', 'image/png'),
   '/.well-known/assetlinks.json': () => file('assetlinks.json', 'application/json'),
+  '/mods.js': () => file('mods.js', 'text/javascript; charset=utf-8'),
   '/privacy': () => ['text/html; charset=utf-8', `<!doctype html><html lang="en"><meta name="viewport" content="width=device-width"><title>Privacy: ${NAME}</title><body style="background:#0b0a0d;color:#f1ece2;font:18px/1.6 system-ui;max-width:42rem;margin:auto;padding:32px 20px"><h1>Privacy policy</h1><p>This covers ${NAME}.</p>
 <h2>What the game uses</h2><ul><li><b>Your nickname</b>, if you type one. Other players in your lobby see it.</li><li><b>Your robot's position, head and hand movements, looks and quick messages</b>. They are passed live to players in your lobby so they can see you. They are not saved.</li><li><b>A random player number</b> made on your device. It keeps your place in the lobby and any staff or VIP role. It is not linked to your Meta account.</li><li><b>Your internet address</b>, only while you are connected, to stop people overloading the game.</li>${VOICE ? '<li><b>Your voice</b>, only while you have the microphone on. It is passed live to players in your lobby and is not recorded.</li>' : ''}<li><b>Hand and body movements</b>, if you allow hand or body tracking. They move your robot, are passed live to players in your lobby and are not saved.</li><li><b>Reports</b>. If you report somebody, the player number and nickname of that person, your player number, a scrambled code for your internet connection, the reason and the time are kept. Enough reports in a day mean a player can’t play online for 2 days, and a note of that is kept on their device.</li></ul>
 <p>Your progress, bolts and settings are saved only on your own device.</p><p>The game runs on a Render server and loads one font from Google, so both can see your internet address.</p><h2>What we don't do</h2><p>We don't sell data, show adverts or use tracking.</p>
@@ -71,8 +87,8 @@ const extra = {
 };
 
 const page = () => {
-  const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), i = html.indexOf('<script');
-  return html.slice(0, i) + '<link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon-192.png">' + (VOICE ? '' : '<script>window.LAB13_NOVOICE=1</script>') + '<script>(' + client.toString() + ')();</script>\n' + html.slice(i);
+  const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), i = html.indexOf('<script'), e = html.lastIndexOf('</body>');
+  return html.slice(0, i) + '<link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon-192.png">' + (VOICE ? '' : '<script>window.LAB13_NOVOICE=1</script>') + '<script>(' + client.toString() + ')();</script>\n' + (e < 0 || !fs.existsSync(path.join(__dirname, 'mods.js')) ? html.slice(i) : html.slice(i, e) + '<script src="/mods.js"></script>\n' + html.slice(e));
 };
 const cookies = req => Object.fromEntries((req.headers.cookie || '').split(';').map(c => c.trim().split('=')).filter(c => c.length === 2));
 const isOwner = req => same(cookies(req).lab13o || '', PASS);
@@ -160,7 +176,7 @@ function hear(c, m) {
   if (m.t === 'hi' && !c.id) {
     if (typeof m.tok !== 'string' || !/^[a-f0-9]{32}$/.test(m.tok)) return drop(c);
     c.id = 'u' + crypto.createHash('sha256').update(m.tok).digest('hex').slice(0, 20);
-    send(c, { t: 'me', id: c.id, peer: c.peer, owner: c.owner, roles });
+    send(c, { t: 'me', id: c.id, peer: c.peer, owner: c.owner, roles }); seen.ids.add(c.id); stats(c.owner ? c : null);
     // a timeout is also kept as a sealed note on the device, so it still counts after this server restarts
     const [t, sig] = String(m.note || '').split('.'), left = +t; if (sig && left > Date.now() && left < Date.now() + OUT + 6e4 && same(sig, seal(c.id, t)) && !lifted.has(c.id)) { if (!isOut(c.id)) { outs.set(c.id, left); keepOuts(); } }
     if (goldNote(m.gold)) tellGold(); else send(c, goldMsg());
@@ -168,6 +184,7 @@ function hear(c, m) {
   }
   if (!c.id) return;
   if (m.t === 'join' && okRoom(m.r) && !c.owner && isOut(c.id)) return send(c, { t: 'in', r: m.r, no: 1 });
+  if (m.t === 'join' && okRoom(m.r) && c.kicked && c.kicked[m.r] > Date.now()) return send(c, { t: 'in', r: m.r, no: 1 });
   if (m.t === 'join' && okRoom(m.r)) {
     if (c.rooms.size >= 3 && !c.rooms.has(m.r)) return send(c, { t: 'in', r: m.r, no: 1 });
     let r = rooms.get(m.r); if (!r) rooms.set(m.r, r = { in: new Map(), new: new Set(), left: new Set() });
@@ -178,6 +195,7 @@ function hear(c, m) {
   }
   const r = okRoom(m.r) && rooms.get(m.r);
   if (m.t === 'leave' && okRoom(m.r)) return leave(c, m.r);
+  if (m.t === 'mod') return hammer(c, m);
   if (m.t === 'report' && typeof m.p === 'string') return report(c, m);
   if (m.t === 'feed') { const g = goldNow(); if (g.n < FULL && ++c.fed <= 4) { g.n++; if (g.n === FULL) console.log('The Goldmaw is full. Presents for everybody'); store('gold.json', g); tellGold(); } return; }
   if (r && r.in.has(c) && m.d && typeof m.d === 'object') {
@@ -192,7 +210,7 @@ function hear(c, m) {
 }
 // everybody's moves go out together, about 16 times a second
 setInterval(() => { for (const [n, r] of rooms) { if (!r.new.size && !r.left.size) continue; const f = frame(JSON.stringify({ t: 'u', r: n, c: [...r.new].map(q => [q.peer, q.id, r.in.get(q)]), x: [...r.left] })); r.new.clear(); r.left.clear(); for (const q of r.in.keys()) raw(q, f); } }, 60);
-setInterval(() => { for (const c of people) { c.msgs = 0; c.voice = 0; c.fed = 0; } }, 1000);
+setInterval(() => { for (const c of people) { c.msgs = 0; c.voice = 0; c.fed = 0; c.ham = 0; } }, 1000);
 setInterval(() => { for (const c of [...people]) { if (!c.alive) { drop(c); continue; } c.alive = false; c.s.write(Buffer.from([0x89, 0])); } }, 20000);
 
 // ───────── this part runs in the player's browser, before the game ─────────
@@ -203,6 +221,7 @@ function client() {
   const out = m => { if (ws && ws.readyState === 1 && me) ws.send(JSON.stringify(m)); };
   window.LAB13_REPORT = (p, n, why) => { if (!(ws && ws.readyState === 1 && me)) return false; out({ t: 'report', p, n, why }); return true; };
   window.LAB13_FEED = () => { if (!(ws && ws.readyState === 1 && me)) return false; out({ t: 'feed' }); return true; };
+  window.LAB13_MOD = (k, p, v) => { if (!(ws && ws.readyState === 1 && me)) return false; out({ t: 'mod', k, p, v }); return true; };
   const kept = () => { try { return localStorage.getItem('lab13gold') || ''; } catch (e) { return ''; } };
   const NOTE = 'lab13out', note = v => { try { v === undefined || (v ? localStorage.setItem(NOTE, v) : localStorage.removeItem(NOTE)); return localStorage.getItem(NOTE) || ''; } catch (e) { return ''; } };
   const tellRoles = () => subs.forEach(f => f({ docs: Object.entries(roles).map(([id, v]) => ({ id, data: () => v })), metadata: { fromCache: false } }));
@@ -216,6 +235,11 @@ function client() {
       if (m.t === 'me') { me = m; wait = 500; roles = m.roles || {}; ready(); tellRoles(); rooms.forEach((_, n) => out({ t: 'join', r: n })); }
       if (m.t === 'roles') { roles = m.roles; tellRoles(); }
       if (m.t === 'gold') { window.LAB13_GOLD = { day: m.day, n: m.n }; try { localStorage.setItem('lab13gold', m.note); } catch (e) {} if (window.LAB13_GOLDF) window.LAB13_GOLDF(); }
+      if (m.t === 'stats' && window.LAB13_STATS) window.LAB13_STATS(m.n, m.d);
+      if (m.t === 'fling' && window.LAB13_FLUNG) window.LAB13_FLUNG(m.v, m.o);
+      if (m.t === 'kick' && window.LAB13_KICKED) window.LAB13_KICKED();
+      if (m.t === 'said' && window.LAB13_SAID) window.LAB13_SAID(m.m);
+      if (m.t === 'out') { try { m.why ? localStorage.setItem('lab13why', m.why) : 0; window.LAB13_WHY = localStorage.getItem('lab13why') || ''; } catch (e) {} } if (m.t === 'back') { window.LAB13_WHY = ''; try { localStorage.removeItem('lab13why'); } catch (e) {} }
       if (m.t === 'out' || m.t === 'back') { const was = window.LAB13_OUT || 0; window.LAB13_OUT = m.t === 'out' ? m.until : 0; note(m.t === 'out' ? m.note : ''); if (window.LAB13_OUTF && (window.LAB13_OUT || was)) window.LAB13_OUTF(); }
       if (!r) return;
       if (m.t === 'in') { if (m.no) { r.full = true; } else { r.P.clear(); m.p.forEach(q => r.P.set(q[0], peer(...q))); out({ t: 'p', r: m.r, d: r.mine }); } r.snap(); r.go(); }
