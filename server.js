@@ -66,7 +66,7 @@ const extra = {
   '/.well-known/assetlinks.json': () => file('assetlinks.json', 'application/json'),
   '/privacy': () => ['text/html; charset=utf-8', `<!doctype html><html lang="en"><meta name="viewport" content="width=device-width"><title>Privacy: ${NAME}</title><body style="background:#0b0a0d;color:#f1ece2;font:18px/1.6 system-ui;max-width:42rem;margin:auto;padding:32px 20px"><h1>Privacy policy</h1><p>This covers ${NAME}.</p>
 <h2>What the game uses</h2><ul><li><b>Your nickname</b>, if you type one. Other players in your lobby see it.</li><li><b>Your robot's position, head and hand movements, looks and quick messages</b>. They are passed live to players in your lobby so they can see you. They are not saved.</li><li><b>A random player number</b> made on your device. It keeps your place in the lobby and any staff or VIP role. It is not linked to your Meta account.</li><li><b>Your internet address</b>, only while you are connected, to stop people overloading the game.</li>${VOICE ? '<li><b>Your voice</b>, only while you have the microphone on. It is passed live to players in your lobby and is not recorded.</li>' : ''}<li><b>Hand and body movements</b>, if you allow hand or body tracking. They move your robot, are passed live to players in your lobby and are not saved.</li><li><b>Reports</b>. If you report somebody, the player number and nickname of that person, your player number, a scrambled code for your internet connection, the reason and the time are kept. Enough reports in a day mean a player can’t play online for 2 days, and a note of that is kept on their device.</li></ul>
-<p>Your progress, bolts and settings are saved only on your own device.</p><h2>What we don't do</h2><p>We don't sell data, show adverts or use tracking.</p>
+<p>Your progress, bolts and settings are saved only on your own device.</p><p>The game runs on a Render server and loads one font from Google, so both can see your internet address.</p><h2>What we don't do</h2><p>We don't sell data, show adverts or use tracking.</p>
 <h2>Deleting your data</h2><p>Remove the app or clear its site data, and your progress and player number are gone from your device. To have a role removed from the server, contact us.</p><h2>Contact</h2><p>${CONTACT || 'Use the support contact on the store page.'}</p></body></html>`],
 };
 
@@ -94,7 +94,7 @@ const server = http.createServer((req, res) => {
   if (u.pathname === '/letback' && req.method === 'POST' && isOwner(req)) { let b = ''; req.on('data', x => { b += x; if (b.length > 500) req.destroy(); }); req.on('end', () => { const id = new URLSearchParams(b).get('id') || ''; if (outs.delete(id)) { lifted.add(id); keepOuts(); for (const q of people) if (q.id === id) send(q, { t: 'back' }); } H.Location = '/reports'; res.writeHead(303, H); res.end(); }); return; }
   if (u.pathname === '/owner' && req.method === 'POST') { const d = []; let n = 0; req.on('data', x => { n += x.length; if (n > 2000) req.destroy(); else d.push(x); }); req.on('end', () => ownerPage(req, res, H, new URLSearchParams(Buffer.concat(d).toString('utf8')).get('k') || '')); return; }
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, H); return res.end(); }
-  if (u.pathname === '/health') { res.writeHead(200, H); return res.end('ok'); }
+  if (u.pathname === '/health') { H['Access-Control-Allow-Origin'] = '*'; res.writeHead(200, H); return res.end('ok'); }
   if (extra[u.pathname]) { const x = extra[u.pathname](); if (!x) { res.writeHead(404, H); return res.end('Not found'); } H['Content-Type'] = x[0]; res.writeHead(200, H); return res.end(x[1]); }
   if (u.pathname === '/owner') return ownerPage(req, res, H, null);
   if (u.pathname === '/reports' && isOwner(req)) {
@@ -111,6 +111,8 @@ const server = http.createServer((req, res) => {
   }
   H['Content-Type'] = 'text/html; charset=utf-8';
   if (!allowed(req)) { res.writeHead(403, H); return res.end('<!doctype html><meta name="viewport" content="width=device-width"><title>Lab 13</title><body style="background:#0b0a0d;color:#f1ece2;font:18px system-ui;padding:40px"><h1>This game is private</h1><p>Open it with the invite link from the person who runs it.</p>'); }
+  // the itch.io page shows the game inside a frame. Only itch.io can, and only the game itself, never the owner page
+  if (PUBLIC) { delete H['X-Frame-Options']; H['Content-Security-Policy'] = "frame-ancestors 'self' https://itch.io https://*.itch.io https://*.itch.zone" + (process.env.TEST_FRAME ? ' ' + process.env.TEST_FRAME : ''); }
   res.writeHead(200, H); res.end(page());
 });
 
